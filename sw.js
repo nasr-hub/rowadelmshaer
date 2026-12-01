@@ -1,13 +1,27 @@
-// Service worker: lets Android offer "Install app" and receives push notifications (Firebase Cloud Messaging).
+// Service worker: lets Android offer "Install app" and shows push notifications (Firebase Cloud Messaging).
 // It caches nothing — the app always loads fresh.
-importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
-firebase.initializeApp({
-  apiKey: 'AIzaSyA1O9AkZaarEijxNvkg0sBLYmTFiFY2OYY', authDomain: 'rowad-quotes.firebaseapp.com', projectId: 'rowad-quotes',
-  storageBucket: 'rowad-quotes.firebasestorage.app', messagingSenderId: '1053877560417', appId: '1:1053877560417:web:43df28d8804257db6a3620'
-});
-firebase.messaging();   // shows the notification part of every push by itself
+// The notification is ALWAYS shown, even while the app is open on screen
+// (iPhone requires that every push shows something).
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', function () { /* network only */ });
-// tapping a notification is handled by Firebase itself: it opens webpush.fcm_options.link (sent by the server)
+
+self.addEventListener('push', function (e) {
+  var d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { notification: { body: e.data ? e.data.text() : '' } }; }
+  var n = d.notification || {}, data = d.data || {};
+  var link = (d.fcmOptions && d.fcmOptions.link) || (d.fcm_options && d.fcm_options.link) || n.click_action || data.link || self.registration.scope;
+  e.waitUntil(self.registration.showNotification(n.title || 'رواد المشاعر', {
+    body: n.body || '', icon: n.icon || 'icon-192.png?v=3', badge: n.badge || 'icon-192.png?v=3',
+    dir: 'rtl', lang: 'ar', tag: n.tag || undefined, data: { link: link }
+  }));
+});
+
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var link = (e.notification.data && e.notification.data.link) || self.registration.scope;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) { if (list[i].url.indexOf(self.registration.scope) === 0 && 'focus' in list[i]) { return list[i].focus(); } }
+    return self.clients.openWindow(link);
+  }));
+});
