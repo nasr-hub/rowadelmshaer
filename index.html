@@ -182,6 +182,12 @@ window.addEventListener('message', function(ev){
     lsDel(KEY); ssDel(KEY);
   } else if(d.rq==='share' && d.b64){
     openShare(d, ev.source, o);
+  } else if(d.rq==='geo'){
+    // the location is asked here (the top page) — inside the app frame the phone may refuse it
+    var src=ev.source, reply=function(m){ try{ src.postMessage(m, o); }catch(e){} };
+    if(!navigator.geolocation) return reply({rq:'geo', ok:false});
+    navigator.geolocation.getCurrentPosition(function(p){ reply({rq:'geo', ok:true, lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy}); },
+      function(){ reply({rq:'geo', ok:false}); }, {enableHighAccuracy:true, timeout:20000, maximumAge:0});
   }
 });
 
