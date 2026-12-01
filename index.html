@@ -126,6 +126,17 @@
   </div>
 </div>
 
+<!-- turn on notifications (the tap must happen on this main page) -->
+<div id="pushBox" class="full hide" style="background:rgba(23,32,51,.55);z-index:7">
+  <div style="background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px;text-align:center">
+    <div style="font-size:40px">&#128276;</div>
+    <div style="font-size:19px;font-weight:bold;color:#0b4f9c;margin:6px 0">تفعيل الإشعارات</div>
+    <div id="pushTxt" style="color:#3b4a63;font-size:15px;line-height:1.7;margin-bottom:14px">هيوصلك تنبيه على الموبايل زي واتساب: موافقة العملاء، المناوبة، زيارات النهارده.</div>
+    <button id="pushGo" style="width:100%;padding:16px;border:0;border-radius:14px;background:#1b7a43;color:#fff;font-size:18px;font-weight:bold;font-family:inherit">فعّل الإشعارات</button>
+    <button onclick="pushDone(false)" style="width:100%;padding:12px;margin-top:10px;border:1.5px solid #0b4f9c;border-radius:14px;background:#fff;color:#0b4f9c;font-size:16px;font-family:inherit">مش دلوقتي</button>
+  </div>
+</div>
+
 <div id="qp" class="hide"><div class="qw" id="qpw"></div></div>
 <div id="qs" class="qsheet hide" onclick="if(event.target===this)qClose()"><div id="qsb"></div></div>
 
@@ -182,6 +193,8 @@ window.addEventListener('message', function(ev){
     lsDel(KEY); ssDel(KEY);
   } else if(d.rq==='share' && d.b64){
     openShare(d, ev.source, o);
+  } else if(d.rq==='push'){
+    openPush(ev.source, o);
   } else if(d.rq==='geo'){
     // the location is asked here (the top page) — inside the app frame the phone may refuse it
     var src=ev.source, reply=function(m){ try{ src.postMessage(m, o); }catch(e){} };
@@ -239,6 +252,39 @@ function hideHint(){ $('hint').classList.add('hide'); lsSet(HINT,'1'); }
 // a client's quote link: …/?pdf=CODE&k=KEY → always opens the latest PDF of that quote
 var QPDF = (P.get('pdf')||'').toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,24);
 var QK = (P.get('k')||'').replace(/[^A-Za-z0-9]/g,'').slice(0,20);
+/* ---- push notifications (Firebase Cloud Messaging) ---- */
+var FB_CFG = { apiKey:'AIzaSyA1O9AkZaarEijxNvkg0sBLYmTFiFY2OYY', authDomain:'rowad-quotes.firebaseapp.com', projectId:'rowad-quotes',
+  storageBucket:'rowad-quotes.firebasestorage.app', messagingSenderId:'1053877560417', appId:'1:1053877560417:web:43df28d8804257db6a3620' };
+var VAPID = 'BCmB_4YB9k7_TXCQQvp89CEMShJTqK098LnaMwtSO-kEbJXt2vCeTtwvJCKPhcUId195rnZc4BoscsUyXUbQpKs';
+var PUSH = null;
+function loadJs(u){ return new Promise(function(ok,no){ var s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
+function openPush(src, origin){
+  PUSH = {src:src, origin:origin};
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  var can = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
+  if(ios && !standalone()){ $('pushTxt').innerHTML='على الآيفون الإشعارات بتشتغل بس لما التطبيق يكون <b>متثبّت على الشاشة الرئيسية</b>.<br>افتحه من الأيقونة وجرّب تاني.'; $('pushGo').style.display='none'; }
+  else if(!can){ $('pushTxt').textContent='الموبايل ده مش بيدعم الإشعارات من المتصفح — حدّث النظام أو افتح التطبيق من Chrome.'; $('pushGo').style.display='none'; }
+  else if(Notification.permission==='denied'){ $('pushTxt').innerHTML='الإشعارات مقفولة للتطبيق ده.<br>افتح <b>الإعدادات</b> ← الإشعارات ← اسمح لـ «رواد المشاعر».'; $('pushGo').style.display='none'; }
+  else $('pushGo').style.display='';
+  $('pushBox').classList.remove('hide');
+}
+$('pushGo').onclick = function(){
+  var b=$('pushGo'); b.disabled=true; b.textContent='جاري التفعيل…';
+  Notification.requestPermission().then(function(p){
+    if(p!=='granted') throw new Error('denied');
+    return loadJs('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+  }).then(function(){ return loadJs('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js'); })
+  .then(function(){ if(!firebase.apps.length) firebase.initializeApp(FB_CFG); return navigator.serviceWorker.ready; })
+  .then(function(reg){ return firebase.messaging().getToken({vapidKey:VAPID, serviceWorkerRegistration:reg}); })
+  .then(function(tok){ b.disabled=false; b.textContent='فعّل الإشعارات'; pushDone(true, tok); })
+  .catch(function(e){ b.disabled=false; b.textContent='فعّل الإشعارات'; $('pushTxt').textContent = String(e&&e.message)==='denied' ? 'محتاج تدوس «سماح» عشان الإشعارات توصلك.' : 'حصلت مشكلة — جرّب تاني بعد شوية.'; });
+};
+function pushDone(ok, tok){
+  $('pushBox').classList.add('hide');
+  if(PUSH){ try{ PUSH.src.postMessage({rq:'push', ok:!!ok, token:tok||'', ios:/iphone|ipad|ipod/i.test(navigator.userAgent)}, PUSH.origin); }catch(e){} }
+  PUSH=null;
+}
+
 var QD = null;
 function openPdf(){
   $('splash').querySelector('.app').textContent = 'جاري فتح عرض السعر…';
